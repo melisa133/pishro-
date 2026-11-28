@@ -121,4 +121,62 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!document.getElement
  }
 })();
 </script>
+
+<style>
+:root{--bg:#f2f5f1;--line:#dfe6df;--muted:#657873;--green2:#287773;--cream:#f7f3e9}
+.rundown-filter{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:#fff;border:1px solid var(--line);padding:14px;border-radius:14px;margin:12px 0 16px}
+.rundown-filter .field{margin:0;min-width:170px}
+.week-scroll{overflow:auto;border:1px solid var(--line);border-radius:14px;background:#fff}
+.week-table{min-width:1120px;width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+.week-table th,.week-table td{border-left:1px solid #e2e8e2;border-bottom:1px solid #e2e8e2;padding:8px;vertical-align:top;white-space:normal}
+.week-table th{background:#eaf1ec;color:#244b47;text-align:center}
+.week-table .time-col{width:76px;background:#f7f8f5;text-align:center;font-weight:700}
+.week-table .day-head{font-weight:800}
+.week-table .kind-head{font-size:11px;color:#687b75}
+.week-event{border-radius:9px;background:#eaf3ef;border-right:3px solid #287773;padding:8px;margin:4px 0;font-size:11px;line-height:1.7}
+.week-event.live{background:#fff4df;border-right-color:#c69a52}
+.week-event strong{display:block;font-size:12px}
+.week-event small{display:block;color:#536b64}
+.week-empty{padding:18px;text-align:center;color:#71817c}
+.daily-list{display:grid;gap:10px}
+.daily-event{background:#fff;border:1px solid var(--line);border-radius:13px;padding:14px;display:grid;grid-template-columns:130px 1fr;gap:14px}
+.daily-event .when{font-weight:800;color:var(--green)}
+@media(max-width:600px){.daily-event{grid-template-columns:1fr}.rundown-filter .field{min-width:100%;}}
+</style>
+<script>
+(function(){
+const days=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
+const faDate=(s)=>String(s||'').replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replaceAll('-','/');
+const studioList=()=>[...new Set([...studios,...programs.map(p=>p.studio).filter(Boolean)])];
+const dayOf=(p)=>p.day||'';
+const cleanDate=(s)=>faDate(s).replaceAll('/','');
+window.renderRundown=function(){
+ let dates=[...new Set(programs.map(p=>faDate(p.date)).filter(Boolean))].sort((a,b)=>cleanDate(a).localeCompare(cleanDate(b)));
+ let defaultDate=dates[0]||'۱۴۰۵/۰۹/۰۷';
+ let selDate=window.rundownDate||defaultDate;
+ let selStudio=window.rundownStudio||'همه استودیوها';
+ let filtered=programs.filter(p=>(selStudio==='همه استودیوها'||p.studio===selStudio));
+ let studiosOptions=['همه استودیوها',...studioList()].map(s=>`<option ${s===selStudio?'selected':''}>${esc(s)}</option>`).join('');
+ let dateOptions=dates.map(d=>`<option ${d===selDate?'selected':''}>${esc(d)}</option>`).join('');
+ let controls=`<div class="rundown-filter"><div class="field"><label>تاریخ شمسی</label><select onchange="window.rundownDate=this.value;render()">${dateOptions||`<option>${esc(selDate)}</option>`}</select></div><div class="field"><label>استودیو</label><select onchange="window.rundownStudio=this.value;render()">${studiosOptions}</select></div><div class="muted small">تغییر فیلتر، اطلاعات همان تاریخ و استودیو را نمایش می‌دهد.</div></div>`;
+ let body='';
+ if(rundownMode==='weekly'){
+   let weekDates=dates.slice(0,7);
+   let cols=days.map(day=>{
+     let ev=filtered.filter(p=>dayOf(p)===day);
+     let live=ev.filter(p=>p.kind==='زنده');
+     let prod=ev.filter(p=>p.kind!=='زنده');
+     const card=p=>`<div class="week-event ${p.kind==='زنده'?'live':''}"><strong>${esc(p.name)}</strong><small>${esc(p.start)} تا ${esc(p.end)}</small><small>${esc(p.kind)} · ${esc(p.studio)}</small></div>`;
+     return `<td><div class="kind-head">برنامه</div>${prod.map(card).join('')||'<div class="week-empty">—</div>'}</td><td><div class="kind-head">تولید/زنده</div>${live.map(card).join('')||'<div class="week-empty">—</div>'}</td>`;
+   }).join('');
+   body=`<div class="week-scroll"><table class="week-table"><thead><tr><th class="time-col" rowspan="2">ساعت</th>${days.map(d=>`<th class="day-head" colspan="2">${d}</th>`).join('')}</tr><tr>${days.map(()=>'<th>برنامه</th><th>تولید/زنده</th>').join('')}</tr></thead><tbody><tr><th class="time-col">برنامه‌های هفته</th>${cols}</tr></tbody></table></div><p class="muted-note">نمایش هفتگی بر اساس داده‌های ثبت‌شده در نمونه است. زمان شروع و پایان هر برنامه در کارت آن درج شده است.</p>`;
+ }else{
+   let ev=filtered.filter(p=>faDate(p.date)===selDate).sort((a,b)=>minutes(a.start)-minutes(b.start));
+   body=ev.length?`<div class="daily-list">${ev.map(p=>`<article class="daily-event"><div class="when">${esc(p.start)} تا ${esc(p.end)}<br><span class="pill ${p.kind==='زنده'?'gold':'blue'}">${esc(p.kind)}</span></div><div><strong>${esc(p.name)}</strong><div class="program-meta">${esc(p.studio)} · ${esc(p.stage||'—')}</div><div class="muted small">تهیه‌کننده: ${esc(p.producer||'—')} · وضعیت: ${esc(p.status||'—')}</div></div></article>`).join('')}</div>`:`<div class="panel empty"><b>کنداکتور مورد نظر آماده نیست.</b><span>برای ${esc(selDate)} و ${esc(selStudio)} برنامه‌ای ثبت نشده است.</span></div>`;
+ }
+ return head('کنداکتور','نمای روزانه و هفتگی برنامه‌های استودیوها',`<button class="btn" onclick="newProgram()">＋ ثبت برنامه جدید</button><button class="btn light" onclick="printRundown()">خروجی PDF</button>`)+`<div class="module-tabs"><button class="${rundownMode==='weekly'?'active':''}" onclick="rundownMode='weekly';render()">کنداکتور هفتگی</button><button class="${rundownMode==='daily'?'active':''}" onclick="rundownMode='daily';render()">کنداکتور روزانه</button></div>${controls}${body}<p class="muted-note">نسخه نمایشی: اطلاعات در حافظه همین مرورگر نگهداری می‌شوند و به سرور مرکزی متصل نیستند.</p>`;
+};
+})();
+</script>
+
 </body></html>
